@@ -5,9 +5,8 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="42bc11a8-340d-4f66-baf8-50ec67b8c094" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/Setup" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Souping/Souping.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Souping/Test_Souping.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/testing/model_wrapper.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/testing/test_inference.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/ssmrag/rag.py" beforeDir="false" afterPath="$PROJECT_DIR$/ssmrag/rag.py" afterDir="false" />
     </list>
@@ -18,6 +17,10 @@
   </component>
   <component name="EmbeddingIndexingInfo">
     <option name="cachedIndexableFilesCount" value="31" />
+  </component>
+  <component name="ExportToHTMLSettings">
+    <option name="printScope" value="4" />
+    <option name="OUTPUT_DIRECTORY" value="$PROJECT_DIR$/exportToHTML" />
   </component>
   <component name="FileTemplateManagerImpl">
     <option name="RECENT_TEMPLATES">
@@ -35,23 +38,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.1947911453114297" />
-      <entry key="MS500" value="1.7507525287245858" />
-      <entry key="S2" value="2.9795635038091435" />
-      <entry key="S5" value="4.495899862153683" />
-      <entry key="S10" value="5.950421905217861" />
-      <entry key="S30" value="9.486429804780032" />
-      <entry key="S60" value="11.65947575591397" />
-      <entry key="M2" value="13.449976978269822" />
-      <entry key="M5" value="15.867408621261964" />
-      <entry key="M10" value="17.48783134795077" />
-      <entry key="M15" value="18.259172973914904" />
-      <entry key="M30" value="19.639234137520273" />
-      <entry key="H1" value="22.405477040685053" />
-      <entry key="H2" value="27.44665183332602" />
-      <entry key="H4" value="33.00285930051664" />
-      <entry key="D1" value="40.89126957332354" />
-      <entry key="W1" value="42.68554897610166" />
+      <entry key="MS100" value="1.345457359096371" />
+      <entry key="MS500" value="2.92874909682825" />
+      <entry key="S2" value="5.128009513458523" />
+      <entry key="S5" value="7.002193735261275" />
+      <entry key="S10" value="8.633857897356755" />
+      <entry key="S30" value="12.326417915017872" />
+      <entry key="S60" value="14.562843631964974" />
+      <entry key="M2" value="16.3948306788755" />
+      <entry key="M5" value="18.841680998030615" />
+      <entry key="M10" value="20.473740807069195" />
+      <entry key="M15" value="21.249390291089306" />
+      <entry key="M30" value="22.63399520440353" />
+      <entry key="H1" value="25.40250963572365" />
+      <entry key="H2" value="30.44485118321713" />
+      <entry key="H4" value="36.00178431980059" />
+      <entry key="D1" value="43.8910490825038" />
+      <entry key="W1" value="45.685516134526" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -73,23 +76,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.2102010311310647" />
-      <entry key="MS500" value="1.1770573512929292" />
-      <entry key="S2" value="2.662101871505149" />
-      <entry key="S5" value="4.23884679533739" />
-      <entry key="S10" value="5.737499013671852" />
-      <entry key="S30" value="9.331556375818778" />
-      <entry key="S60" value="11.553951780906901" />
-      <entry key="M2" value="13.386549506125348" />
-      <entry key="M5" value="15.837931841443668" />
-      <entry key="M10" value="17.472019548932327" />
-      <entry key="M15" value="18.2483383370651" />
-      <entry key="M30" value="19.633649090904424" />
-      <entry key="H1" value="22.402617697779164" />
-      <entry key="H2" value="27.445173121325002" />
-      <entry key="H4" value="33.00209093615927" />
-      <entry key="D1" value="40.89113409077329" />
-      <entry key="W1" value="42.68552936990013" />
+      <entry key="MS100" value="1.3135818364561385" />
+      <entry key="MS500" value="2.6710556374305425" />
+      <entry key="S2" value="4.863484393932754" />
+      <entry key="S5" value="6.7622699399006585" />
+      <entry key="S10" value="8.427694033031333" />
+      <entry key="S30" value="12.17295169677904" />
+      <entry key="S60" value="14.457653694705844" />
+      <entry key="M2" value="16.33141172005904" />
+      <entry key="M5" value="18.8121563618862" />
+      <entry key="M10" value="20.457894752712782" />
+      <entry key="M15" value="21.238530309003192" />
+      <entry key="M30" value="22.628396162186267" />
+      <entry key="H1" value="25.399642951522505" />
+      <entry key="H2" value="30.443368713569114" />
+      <entry key="H4" value="36.00101405423919" />
+      <entry key="D1" value="43.89091327976333" />
+      <entry key="W1" value="45.68549648249612" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -118,6 +121,7 @@
     "Python.rag.executor": "Run",
     "Python.test_correctness.executor": "Run",
     "Python.test_hiddent states.executor": "Run",
+    "Python.test_inference.executor": "Run",
     "Python.test_mamba.executor": "Run",
     "Python.test_performance.executor": "Run",
     "Python.test_precog.executor": "Run",
@@ -164,13 +168,14 @@
         <env name="PYTHONUNBUFFERED" value="1" />
       </envs>
       <option name="SDK_HOME" value="" />
+      <option name="SDK_NAME" value="WSL (Ubuntu): (/home/gamer/.virtualenvs/falcon-precog/bin/python)" />
       <option name="WORKING_DIRECTORY" value="" />
       <option name="IS_MODULE_SDK" value="false" />
       <option name="ADD_CONTENT_ROOTS" value="false" />
       <option name="ADD_SOURCE_ROOTS" value="false" />
       <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />
       <option name="RUN_TOOL" value="" />
-      <option name="RUN_AS_SCRIPT" value="" />
+      <option name="RUN_AS_SCRIPT" value="false" />
       <option name="SCRIPT_NAME" value="" />
       <option name="PARAMETERS" value="" />
       <option name="SHOW_COMMAND_LINE" value="false" />
@@ -254,6 +259,9 @@
       <workItem from="1793719612932" duration="19505000" />
       <workItem from="1793922538062" duration="6339000" />
       <workItem from="1794495394828" duration="1185000" />
+      <workItem from="1795097920257" duration="1188000" />
+      <workItem from="1795619554499" duration="103000" />
+      <workItem from="1795984181062" duration="1276000" />
     </task>
     <servers />
   </component>
@@ -278,8 +286,9 @@
     <SUITE FILE_PATH="coverage/ssm_rag$check_mamaba.coverage" NAME="check_mamaba Coverage Results" MODIFIED="1793918966689" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
     <SUITE FILE_PATH="coverage/ssm_rag$Test_multitotken.coverage" NAME="Test_multitotken Coverage Results" MODIFIED="1793978170958" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/Precog/PRECOG_Falcon" />
     <SUITE FILE_PATH="coverage/ssm_rag$Test_SSM.coverage" NAME="Test_SSM Coverage Results" MODIFIED="1793978594822" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/Precog/PRECOG_Falcon" />
+    <SUITE FILE_PATH="coverage/ssm_rag$test_inference.coverage" NAME="test_inference Coverage Results" MODIFIED="1795984573975" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/testing" />
     <SUITE FILE_PATH="coverage/ssm_rag$test_precog_state.coverage" NAME="test_precog_state Coverage Results" MODIFIED="1791588013516" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
-    <SUITE FILE_PATH="coverage/ssm_rag$rag.coverage" NAME="rag Coverage Results" MODIFIED="1793918491796" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/ssmrag" />
+    <SUITE FILE_PATH="coverage/ssm_rag$rag.coverage" NAME="rag Coverage Results" MODIFIED="1795985006313" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/ssmrag" />
     <SUITE FILE_PATH="coverage/ssm_rag$test_hiddent_states.coverage" NAME="test_hiddent states Coverage Results" MODIFIED="1793377696187" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/Precog" />
     <SUITE FILE_PATH="coverage/ssm_rag$test_mamba.coverage" NAME="test_mamba Coverage Results" MODIFIED="1791587398899" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
     <SUITE FILE_PATH="coverage/ssm_rag$test_performance.coverage" NAME="test_performance Coverage Results" MODIFIED="1793981504726" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/Precog/PRECOG_Falcon/Test Files" />

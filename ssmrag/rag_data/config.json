@@ -1,0 +1,7 @@
+{
+  "retriever": "minilm",
+  "chunk_size": 512,
+  "overlap": 0.1,
+  "dimension": 384,
+  "count": 43
+}

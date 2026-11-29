@@ -1,345 +1,267 @@
-# import libraries for testing the setup
+
+# Shared RAG pipeline: chunk ingestion, vector retrieval, model routing, and evaluation.
+
+import argparse
+import hashlib
+import json
 import sys
-import torch
+import time
+from pathlib import Path
+
 import hnswlib
-
-# Baseline RAG Model
-
-# Import libraries 
-from transformers import AutoTokenizer
-from mamba_ssm import MambaLMHeadModel
-
-from typing import Any, List, Optional, Callable, Literal, cast
 import numpy as np
-
+import torch
 from datasets import load_dataset
 
+ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = ROOT.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
-# @torch.inference_mode() # No need to decorate the class with inference_mode, as it is not a function.
-class RAG():
-    def __init__(
-            self,
-            model_id: str,
-            tokenizer_id: str,
-            device: str,
-            dtype: torch.dtype | None,
-            space: Literal['l2', 'ip', 'cosine'],
-            dim: int,
-    ):
 
-        self.index = hnswlib.Index(space, dim)
-        self.embeddings = []
-        self.chunk_data = []
+class RAG:
+    def __init__(self, store=None, retriever='minilm'):
+        self.store = Path(store or ROOT / 'rag_data')
+        self.store.mkdir(parents=True, exist_ok=True)
+        self.retriever = retriever
+        self.encoder = None
+        self.tokenizer = None
+        self.index = None
+        self.chunks = []
+        self.dim = None
+        self.generator = None
 
-        self.device = device
-        self.dtype = dtype
-        self.space: Literal['l2', 'ip', 'cosine'] = space
-        self.dim = dim
-
-        self.tokenizer = AutoTokenizer.from_pretrained(
-            tokenizer_id,
-            token=True,
-        )
-
-        self.model = MambaLMHeadModel.from_pretrained(
-            model_id,
-            device=self.device,
-            dtype=self.dtype,
-        )
-
-    @torch.inference_mode()
-    def _baseline(
-            self,
-            title: str,
-            text: str,
-            chunk_size: int = 512,
-            overlap: float = 0.1
-    ):
-        token_ids = self.tokenizer(
-            text,
-            return_tensors="pt",
-            add_special_tokens=False
-        ).input_ids[0].to(self.device)
-
-        # Validate chunk_size and overlap
-        if chunk_size <= 0:
-            raise ValueError("chunk_size must be positive.")
-        if not 0 <= overlap < 1:
-            raise ValueError("overlap must be between 0 and 1.")
-
-        stride = max(1, int(chunk_size * (1 - overlap)))
-
-        for i in range(0, len(token_ids), stride):
-            chunk = token_ids[i:i + chunk_size]
-
-            input_ids = chunk.unsqueeze(0)
-
-            emb = self.model.backbone(input_ids)
-
-            state_vector = emb.squeeze(0)
-            state_vector = state_vector.float().cpu().numpy()
-
-            self.chunk_data.append({
-                "embedding": state_vector,
-                "title": title,
-                "start": i,
-                "stop": min(i + chunk_size, len(token_ids)),
-                "text": self.tokenizer.decode(
-                    chunk,
-                    skip_special_tokens=True
-                )
-            })
-
-    # Original ingest method commented out for reference or rollback
-    # def ingest(self, corpus, strategy, **kwargs):
-    #     # 1. Tokenize
-    #     token_ids = self.tokenizer(
-    #         corpus,
-    #         return_tensors="pt",
-    #         add_special_tokens=False,
-    #     ).input_ids[0].to(self.device)          # shape: (seq_len,)
-
-    #     if strategy == 'baseline':
-    #         self._baseline(token_ids, **kwargs)
-    #     else:
-    #         raise NotImplementedError(f'Strategy {strategy} has not yet been implemented.')
-
-    #     self.index.init_index(max_elements = len(self.chunk_data), ef_construction = 200, M = 16)
-
-    #     self.index.add_items(
-    #         data=[c['embedding'] for c in self.chunk_data],
-    #         ids=range(len(self.chunk_data)),
-    #     )
-
-    # New ingest method that takes a dictionary of documents instead of a single corpus string
-    def ingest(self, documents, strategy="baseline", **kwargs):
-
-        self.chunk_data = []
-
-        for title, text in documents.items():
-
-            if strategy == "baseline":
-                self._baseline(
-                    title=title,
-                    text=text,
-                    **kwargs
-                )
-            else:
-                raise NotImplementedError(
-                    f"Strategy {strategy} has not been implemented."
-                )
-
-        if not self.chunk_data:
-            raise ValueError("No chunks generated.")
-
-        # Create ONE index for the entire corpus
-        self.index = hnswlib.Index(
-            space=self.space,
-            dim=self.dim
-        )
-
-        self.index.init_index(
-            max_elements=len(self.chunk_data),
-            ef_construction=200,
-            M=16
-        )
-
-        embeddings = np.vstack([
-            chunk["embedding"] for chunk in self.chunk_data
-        ]).astype(np.float32)
-
-        self.index.add_items(
-            embeddings,
-            ids=np.arange(len(self.chunk_data))
-        )
-
-        print(f"Documents: {len(documents)}")
-        print(f"Chunks: {len(self.chunk_data)}")
-
-    @torch.inference_mode()
-    def query(self, question: str, k: int = 3, max_new_tokens: int = 100):
-
-        # 1. Tokenize question
-        input_ids = self.tokenizer(
-            question,
-            return_tensors="pt",
-            add_special_tokens=False
-        ).input_ids.to(self.device)
-
-        # 2. Generate question embedding
-        embeddings = self.model.backbone(input_ids)
-
-        query_embedding = embeddings.mean(dim=1).squeeze(0)
-        query_embedding = query_embedding.float().cpu().numpy()
-
-        # 3. Retrieve top-k chunks
-        count = self.index.get_current_count()
-
-        if count == 0:
-            raise ValueError("The HNSW index is empty.")
-
-        labels, distances = self.index.knn_query(
-            query_embedding.reshape(1, -1),
-            k=min(k, count)
-        )
-
-        # 4. Collect retrieved context and metadata
-        retrieved = []
-        retrieved_context = []
-
-        for idx, distance in zip(labels[0], distances[0]):
-            chunk = self.chunk_data[idx]
-
-            retrieved.append({
-                "title": chunk["title"],
-                "text": chunk["text"],
-                "distance": float(distance)
-            })
-
-            retrieved_context.append(
-                f"Source: {chunk['title']}\n"
-                f"Content: {chunk['text']}"
+    def _load_encoder(self):
+        if self.encoder is not None:
+            return
+        if self.retriever == 'minilm':
+            # CPU retriever avoids competing with Falcon Mamba for GPU memory.
+            from sentence_transformers import SentenceTransformer
+            self.encoder = SentenceTransformer(
+                'sentence-transformers/all-MiniLM-L6-v2', device='cpu'
             )
+            self.tokenizer = self.encoder.tokenizer
+        elif self.retriever == 'mamba3':
+            # Retains the original notebook's mean-pooled Mamba-3 retrieval.
+            from mamba_ssm import MambaLMHeadModel
+            from transformers import AutoTokenizer
+            self.tokenizer = AutoTokenizer.from_pretrained('meta-llama/Llama-3.1-8B')
+            self.encoder = MambaLMHeadModel.from_pretrained(
+                'state-spaces/mamba3-siso-1.5b', device='cuda', dtype=torch.bfloat16
+            ).eval()
+        else:
+            raise ValueError('retriever must be minilm or mamba3')
 
-        context = "\n\n".join(retrieved_context)
+    def _tokens(self, text):
+        self._load_encoder()
+        return self.tokenizer.encode(text, add_special_tokens=False)
 
-        # 5. Construct prompt
-        prompt = f"""
-        Answer the following question using only the provided context.
+    @torch.inference_mode()
+    def embed(self, text_or_ids):
+        self._load_encoder()
+        ids = self._tokens(text_or_ids) if isinstance(text_or_ids, str) else list(text_or_ids)
+        if not ids:
+            raise ValueError('Cannot embed empty text')
+        if self.retriever == 'minilm':
+            # Represent the whole chunk rather than silently truncating it.
+            window = min(200, self.encoder.max_seq_length - 2)
+            parts = [
+                self.tokenizer.decode(ids[i:i + window], skip_special_tokens=True)
+                for i in range(0, len(ids), window)
+            ]
+            values = self.encoder.encode(
+                parts, normalize_embeddings=True, convert_to_numpy=True
+            )
+            vector = np.asarray(values, dtype=np.float32).mean(axis=0)
+        else:
+            inputs = torch.tensor([ids], device='cuda', dtype=torch.long)
+            hidden = self.encoder.backbone(inputs)
+            vector = hidden.float().mean(dim=1).squeeze(0).cpu().numpy()
+        vector = np.asarray(vector, dtype=np.float32)
+        norm = np.linalg.norm(vector)
+        if not np.isfinite(norm) or norm == 0:
+            raise ValueError('Invalid embedding')
+        return vector / norm
 
-        If the context does not contain enough information,
-        state that you cannot determine the answer.
+    def ingest(self, documents, chunk_size=512, overlap=0.1):
+        if chunk_size < 1 or not 0 <= overlap < 1:
+            raise ValueError('Invalid chunk_size or overlap')
+        if not documents:
+            raise ValueError('No documents supplied')
+        stride = max(1, chunk_size - round(chunk_size * overlap))
+        vectors, self.chunks = [], []
+        start_time = time.perf_counter()
+        for title, text in documents.items():
+            ids = self._tokens(text)
+            digest = hashlib.sha256((title + '\0' + text).encode()).hexdigest()[:16]
+            for start in range(0, len(ids), stride):
+                part = ids[start:start + chunk_size]
+                if not part:
+                    break
+                content = self.tokenizer.decode(part, skip_special_tokens=True)
+                self.chunks.append({
+                    'id': f'{digest}:{start}', 'title': title,
+                    'start': start, 'stop': start + len(part), 'text': content,
+                })
+                vectors.append(self.embed(content))
+                if start + chunk_size >= len(ids):
+                    break
 
-        Context:
-        {context}
+        if not vectors:
+            raise ValueError('No chunks produced')
+        matrix = np.stack(vectors).astype(np.float32)
+        self.dim = matrix.shape[1]
+        self.index = hnswlib.Index(space='cosine', dim=self.dim)
+        self.index.init_index(max_elements=len(matrix), ef_construction=200, M=16)
+        self.index.add_items(matrix, np.arange(len(matrix)))
+        self.index.set_ef(64)
+        self.index.save_index(str(self.store / 'index.bin'))
+        (self.store / 'chunks.json').write_text(
+            json.dumps(self.chunks, ensure_ascii=False), encoding='utf-8'
+        )
+        (self.store / 'config.json').write_text(json.dumps({
+            'retriever': self.retriever,
+            'chunk_size': chunk_size, 'overlap': overlap,
+            'dimension': self.dim, 'count': len(self.chunks),
+        }, indent=2), encoding='utf-8')
+        print(f'Indexed {len(self.chunks)} chunks in {time.perf_counter()-start_time:.2f}s')
 
-        Question:
-        {question}
+    def load_index(self):
+        config = json.loads((self.store / 'config.json').read_text(encoding='utf-8'))
+        if config['retriever'] != self.retriever:
+            raise ValueError('Wrong retriever for this index. Use matching --retriever.')
+        self.dim = config['dimension']
+        self.chunks = json.loads((self.store / 'chunks.json').read_text(encoding='utf-8'))
+        if len(self.chunks) != config['count']:
+            raise ValueError('Chunk metadata mismatch')
+        self.index = hnswlib.Index(space='cosine', dim=self.dim)
+        self.index.load_index(str(self.store / 'index.bin'))
+        self.index.set_ef(64)
+        if self.index.get_current_count() != len(self.chunks):
+            raise ValueError('HNSW index count mismatch')
 
-        Answer:
-        """
+    def retrieve(self, question, k=3):
+        if self.index is None or k < 1:
+            raise ValueError('Load an index and use a positive k')
+        vector = self.embed(question)
+        labels, distances = self.index.knn_query(
+            vector.reshape(1, -1), k=min(k, len(self.chunks))
+        )
+        return [
+            {**self.chunks[int(i)], 'distance': float(d)}
+            for i, d in zip(labels[0], distances[0])
+        ]
 
-        # 6. Tokenize prompt
-        prompt_ids = self.tokenizer(
-            prompt,
-            return_tensors="pt",
-            add_special_tokens=True
-        ).input_ids.to(self.device)
-
-        # 7. Generate answer
-        generated_tokens = []
+    @torch.inference_mode()
+    def _mamba_answer(self, question, chunks, max_new_tokens):
+        if self.retriever != 'mamba3':
+            raise ValueError('Mamba-3 generation currently requires --retriever mamba3')
+        context = '\n\n'.join(f"Source: {c['title']}\n{c['text']}" for c in chunks)
+        prompt = f'{context}\nQuestion: {question}\nAnswer:'
+        ids = torch.tensor([self._tokens(prompt)], device='cuda', dtype=torch.long)
+        generated = []
         for _ in range(max_new_tokens):
-            logits = self.model(
-                torch.cat([prompt_ids, *generated_tokens], dim=1)
-            ).logits[:, -1, :]
-            next_token = logits.argmax(dim=-1, keepdim=True)
-            generated_tokens.append(next_token)
-
-            if self.tokenizer.eos_token_id is not None and torch.all(
-                    next_token == self.tokenizer.eos_token_id
-            ):
+            logits = self.encoder(ids, num_last_tokens=1).logits[:, -1, :]
+            next_id = int(logits.argmax(-1).item())
+            if next_id == self.tokenizer.eos_token_id:
                 break
+            generated.append(next_id)
+            ids = torch.cat((ids, torch.tensor([[next_id]], device='cuda')), dim=1)
+        return self.tokenizer.decode(generated, skip_special_tokens=True).strip()
 
-        # 8. Decode generated response
-        generated_tokens = torch.cat(generated_tokens, dim=1)[0]
+    def prepare_states(self, batch=0):
+        # Precompute all Falcon states once, or first N chunks for a smoke test.
+        from testing.model_wrapper import ModelWrapper
+        self.generator = self.generator or ModelWrapper()
+        return self.generator.prepare_states(self.chunks[:batch] if batch else self.chunks)
 
-        answer = self.tokenizer.decode(
-            generated_tokens,
-            skip_special_tokens=True
+    def query(self, question, model='falcon', mode='baseline', k=3, max_new_tokens=64, pooling='average'):
+        chunks = self.retrieve(question, k)
+        if model == 'mamba3':
+            if mode != 'baseline':
+                raise ValueError('Mamba-3 currently supports baseline mode only')
+            answer = self._mamba_answer(question, chunks, max_new_tokens)
+        elif model == 'falcon':
+            # A CPU retriever is recommended here to avoid loading two GPU models.
+            if self.retriever == 'mamba3':
+                raise RuntimeError('For Falcon queries use --retriever minilm and its own index')
+            from testing.model_wrapper import ModelWrapper
+            self.generator = self.generator or ModelWrapper()
+            answer = self.generator.generate(question, chunks, mode, max_new_tokens, pooling)
+        else:
+            raise ValueError('model must be falcon or mamba3')
+        return {'answer': answer, 'retrieved': chunks, 'model': model, 'mode': mode, 'pooling': pooling if mode in ('souping', 'combined') else None}
+
+    @staticmethod
+    def load_2wiki(sample=20, seed=42):
+        dataset = load_dataset(
+            "framolfese/2WikiMultihopQA",
+            split="validation",
+            cache_dir="/home/gamer/.cache/huggingface/datasets_3_2",
         )
+        dataset = dataset.shuffle(seed=seed).select(range(min(sample, len(dataset))))
+        documents = {}
+        for row in dataset:
+            for title, sentences in zip(row['context']['title'], row['context']['sentences']):
+                content = ' '.join(sentences)
+                key = title
+                if key in documents and documents[key] != content:
+                    key += ' [' + hashlib.sha256(content.encode()).hexdigest()[:8] + ']'
+                documents[key] = content
+        return dataset, documents
 
-        # 9. Return answer and retrieval information
-        return {
-            "answer": answer.strip(),
-            "retrieved": retrieved
-        }
-
-
-def load_2wiki_corpus(dataset):
-    documents = {}
-
-    for example in dataset:
-        titles = example["context"]["title"]
-        sentences = example["context"]["sentences"]
-
-        for title, sentence_list in zip(titles, sentences):
-
-            # Avoid duplicate Wikipedia documents
-            if title not in documents:
-                documents[title] = " ".join(sentence_list)
-
-    return documents
-
-
-def evaluate(rag, eval_dataset, k=3, max_new_tokens=100):
-    results = []
-
-    for i, example in enumerate(eval_dataset):
-        question = example["question"]
-        expected = example["answer"]
-
-        output = rag.query(
-            question,
-            k=k,
-            max_new_tokens=max_new_tokens
-        )
-
-        results.append({
-            "id": example["id"],
-            "question": question,
-            "expected": expected,
-            "predicted": output["answer"],
-            "retrieved": output["retrieved"],
-            "supporting_facts": example["supporting_facts"]
-        })
-
-        print(f"Completed {i + 1}/{len(eval_dataset)}")
-
-    return results
+    def evaluate(self, dataset, model='falcon', mode='baseline', k=3, max_new_tokens=64, pooling='average'):
+        output = []
+        for i, row in enumerate(dataset, 1):
+            result = self.query(row['question'], model, mode, k, max_new_tokens, pooling)
+            output.append({
+                'id': row['id'], 'question': row['question'], 'expected': row['answer'],
+                'predicted': result['answer'], 'retrieved': result['retrieved'],
+                'model': model, 'mode': mode, 'pooling': result['pooling'], 'supporting_facts': row['supporting_facts'],
+            })
+            print(f'{i}/{len(dataset)}: {result["answer"][:100]}', flush=True)
+        return output
 
 
-# Main evaluation pipeline
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--task', choices=('ingest', 'retrieve', 'prepare', 'query', 'evaluate'), default='ingest')
+    parser.add_argument('--sample', type=int, default=5)
+    parser.add_argument('--question', default='What information is in the documents?')
+    parser.add_argument('--store', default=str(ROOT / 'rag_data'))
+    parser.add_argument('--retriever', choices=('minilm', 'mamba3'), default='minilm')
+    parser.add_argument('--model', choices=('falcon', 'mamba3'), default='falcon')
+    parser.add_argument('--mode', choices=('baseline', 'precog', 'souping', 'combined'), default='baseline')
+    parser.add_argument('--pooling', choices=('average', 'sum', 'max'), default='average')
+    parser.add_argument('--k', type=int, default=3)
+    parser.add_argument('--max-new-tokens', type=int, default=64)
+    parser.add_argument('--prepare-count', type=int, default=0)
+    args = parser.parse_args()
 
-# Load dataset
-dataset = load_dataset(
-    "framolfese/2WikiMultihopQA",
-    split="validation"
-)
+    rag = RAG(args.store, args.retriever)
+    if args.task == 'ingest':
+        dataset, documents = rag.load_2wiki(args.sample)
+        rag.ingest(documents)
+        print('Example:', rag.retrieve(dataset[0]['question'], args.k))
+        return
 
-# Select evaluation questions
-eval_dataset = dataset.shuffle(seed=42).select(range(3))  # Adjust the range for more evaluation questions
+    rag.load_index()
+    if args.task == 'retrieve':
+        print(json.dumps(rag.retrieve(args.question, args.k), indent=2))
+    elif args.task == 'prepare':
+        if args.retriever != 'minilm':
+            raise ValueError('Prepare Falcon states using the minilm index')
+        print('New states created:', rag.prepare_states(args.prepare_count))
+    elif args.task == 'query':
+        print(json.dumps(rag.query(args.question, args.model, args.mode,
+                                   args.k, args.max_new_tokens, args.pooling), indent=2))
+    else:
+        dataset, _ = rag.load_2wiki(args.sample)
+        results = rag.evaluate(dataset, args.model, args.mode,
+                               args.k, args.max_new_tokens, args.pooling)
+        path = rag.store / f'evaluation_{args.model}_{args.mode}.json'
+        path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
+        print('Saved:', path)
 
-# Build full validation corpus
-documents = load_2wiki_corpus(dataset)
 
-# Initialize model
-rag = RAG(
-    model_id="state-spaces/mamba3-siso-1.5b",
-    tokenizer_id="meta-llama/Llama-3.1-8B",
-    device="cuda",
-    dtype=torch.bfloat16,
-    space="cosine",
-    dim=2048
-)
-
-# Ingest corpus
-rag.ingest(
-    documents,
-    strategy="baseline",
-    chunk_size=512,
-    overlap=0.1
-)
-
-# Evaluate
-results = evaluate(
-    rag,
-    eval_dataset,
-    k=3,
-    max_new_tokens=100
-)
-
-# Save results
-import json
-
-with open("evaluation_results.json", "w", encoding="utf-8") as f:
-    json.dump(results, f, indent=4, ensure_ascii=False)
+if __name__ == '__main__':
+    main()
